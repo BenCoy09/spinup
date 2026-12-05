@@ -1,0 +1,21 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Spinup insights</title><link rel="icon" href="/logo.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/style.css"></head><body>
+<nav><div class="w"><a class="brand" href="/"><svg id="lg" class="logo" viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="11" fill="#2347F5"/><rect class="box" x="10" y="10" width="20" height="20" rx="5" fill="none" stroke="#fff" stroke-width="2.6" pathLength="100"/><path class="play" d="M17 15.5 26 20l-9 4.5z" fill="#fff"/></svg>Spinup</a>
+<div><a class="l" href="/">Home</a><a class="l" href="/app">App</a><a class="l" href="/insights">Insights</a></div></div></nav>
+<main class="w" style="padding:40px 20px 72px">
+<h1 style="font-size:clamp(2rem,5vw,3.2rem);margin:0 0 8px">What breaks Python repos</h1><p class="sub">Aggregated from every run on this server, including our own benchmark runs. It updates live and nothing here is edited by hand.</p>
+<div class="stats" id="top"></div><p class="statnote" id="note"></p>
+<h2 style="margin-top:36px">How many tries it took</h2><p class="sub">Successful runs, by the attempt that passed.</p><div id="b1"></div>
+<h2 style="margin-top:36px">Why runs failed</h2><p class="sub">The agent labels each failure after its last attempt. Labels are the agent’s judgment, so treat them as a guide.</p><div id="b2"></div></main>
+<script>
+const $=s=>document.querySelector(s),el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
+const L={missing_system_dependency:"Missing system package",python_version_mismatch:"Python version mismatch",needs_network:"Tests need the internet",needs_database_or_service:"Needs a database or service",needs_gpu_or_hardware:"Needs a GPU or special hardware",needs_secrets_or_config:"Needs secret keys or config",broken_or_missing_tests:"Broken or missing tests",build_error:"Build error",other:"Other",infra_or_input:"Clone failed, too large, or planner error"};
+function bars(box,obj,lab){const e=Object.entries(obj).sort((a,b)=>b[1]-a[1]);if(!e.length){box.append(el("p","sub","No data yet. Run some repos first."));return}const max=Math.max(...e.map(x=>x[1]));
+ e.forEach(([k,v])=>{const row=el("div","bar"),t=el("div","trk"),f=el("i");f.style.width=(100*v/max)+"%";t.append(f);row.append(el("span",null,lab(k)),t,el("b",null,String(v)));box.append(row)})}
+fetch("/api/stats").then(r=>r.json()).then(s=>{const top=$("#top"),pct=s.runs?Math.round(100*s.success/s.runs)+"%":"-";
+ [[s.runs,"repos run"],[pct,"verified working"],[s.repaired,"fixed after a failed first try"],[s.repos,"different repos"]].forEach(([n,l])=>{const d=el("div");d.append(el("b",null,String(n)),el("span",null,l));top.append(d)});
+ $("#note").textContent=`${s.bench_runs} of the ${s.runs} runs were our own benchmark runs.`;
+ bars($("#b1"),s.by_attempt||{},k=>"Passed on attempt "+k);bars($("#b2"),s.cats||{},k=>L[k]||k)})
+</script></body></html>

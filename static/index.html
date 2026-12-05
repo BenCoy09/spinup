@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Spinup: the agent that gets any Python repo running</title>
+<link rel="icon" href="/logo.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/style.css"></head>
+<body>
+<nav><div class="w"><a class="brand" href="#top"><svg id="lg" class="logo" viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="11" fill="#2347F5"/><rect class="box" x="10" y="10" width="20" height="20" rx="5" fill="none" stroke="#fff" stroke-width="2.6" pathLength="100"/><path class="play" d="M17 15.5 26 20l-9 4.5z" fill="#fff"/></svg>Spinup</a>
+<div><a class="l h" href="#how">How it works</a><a class="l h" href="#proof">Proof</a><a class="l h" href="#limits">Limits</a><a class="l h" href="/insights">Insights</a><a class="l" href="/app">Open app</a></div></div></nav>
+<main id="top">
+<div class="w hero"><div>
+<h1>Paste a repo. Watch it run.</h1>
+<p class="lead">Most GitHub projects don’t run on the first try: missing packages, wrong Python version, broken setup steps. Spinup is an AI agent that reads the repo, builds its environment, fixes its own mistakes, and says “working” only when the project’s tests pass.</p>
+<a class="cta" href="/app">Open the app</a></div>
+<div><b style="font:500 12px var(--mono);color:var(--muted)">THE AGENT LOOP</b>
+<ol class="loop"><li>Clone<small>Fetch the public repo</small></li><li>Plan<small>Write a Dockerfile from what it reads</small></li><li>Build<small>Create an isolated image</small></li><li>Verify<small>Run the tests offline in a sandbox</small></li></ol>
+<div class="rep">↺ on failure: read the error, rewrite, retry (max 4)</div></div></div>
+
+<div class="w"><div class="stats" id="stats"></div><p class="statnote" id="sn"></p></div>
+
+<section id="try"><div class="w"><h2>See it work</h2><p class="sub">Open the app, paste a public Python repo, and watch the agent plan, build, fail, repair and verify.</p><a class="cta" href="/app">Open the app</a> <a class="cta" style="background:var(--ink)" href="/insights">See what breaks repos</a></div></section>
+
+<section id="how"><div class="w"><h2>How it works</h2><p class="sub">An agent, not a script: it decides what to do from what it finds.</p>
+<ol class="how"><li><b class="n">1</b><div><h3>It reads the repo</h3><p>File list, README, and dependency files tell it what the project needs.</p></div></li>
+<li><b class="n">2</b><div><h3>It writes the environment</h3><p>A Dockerfile with the right Python version, system packages, and test tools.</p></div></li>
+<li><b class="n">3</b><div><h3>It proves the result</h3><p>The tests run in a locked-down container: no network, 1 GB RAM, 2 minutes. Pass means pass.</p></div></li>
+<li><b class="n">4</b><div><h3>It learns from failure</h3><p>Every failed attempt is shown with its error. The agent reads it and changes the plan, up to 4 tries. If it can’t fix the repo, it tells you why.</p></div></li></ol></div></section>
+
+<section id="proof"><div class="w"><h2>Proof, not promises</h2><p class="sub">Real results from running Spinup on real repos. Nothing here is hand-edited.</p>
+<div class="tw"><table><thead><tr><th>Repo</th><th>Result</th><th>Attempts</th><th>Time</th><th></th></tr></thead><tbody id="bb"></tbody></table></div><p class="hint" id="bn"></p><h3 style="font:800 20px var(--head);margin:28px 0 8px">Latest runs on this server</h3><div class="tw"><table><tbody id="rc"></tbody></table></div></div></section>
+
+<section id="limits"><div class="w"><h2>What it can’t do</h2>
+<ul class="lim"><li>Python projects only, for now.</li><li>Tests run offline, so repos whose tests need the internet, a database, a GPU, or secret keys will fail. Spinup reports that instead of guessing.</li><li>Passing in the sandbox means the project works there, not that it will work on every machine.</li><li>The live demo runs one repo at a time with size and time limits.</li></ul></div></section>
+</main>
+<footer><div class="w">Spinup · built for the Zyrelyx Global AI Hackathon · Visitors are counted with an anonymous hashed ID; no IP addresses are stored.</div></footer>
+<script>
+const $=s=>document.querySelector(s),order=["clone","plan","build","verify"];let es,cur="",rid;
+const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
+function count(e,n){const t0=performance.now();(function f(t){const k=Math.min(1,(t-t0)/700);e.textContent=Math.round(n*k);if(k<1)requestAnimationFrame(f)})(t0)}
+function loadStats(){fetch("/api/stats").then(r=>r.json()).then(s=>{const box=$("#stats");box.textContent="";
+ [[s.runs,"repos run"],[s.success,"verified working"],[s.repaired,"fixed after a failed first try"],[s.visitors,"visitors"]].forEach(([n,l])=>{const d=el("div"),b=el("b",null,"0");d.append(b,el("span",null,l));box.append(d);count(b,n)});
+ const v=s.yes+s.no;$("#sn").textContent=`${s.bench_runs} of the ${s.runs} runs were our own benchmark runs. ${s.repos} different repos so far.`+(v?` ${s.yes} of ${v} people who answered said it helped.`:"");
+ const rc=$("#rc");rc.textContent="";s.recent.forEach(x=>{const tr=el("tr");tr.append(el("td","m",x.url.replace("https://github.com/","")));const p=el("td");p.append(el("span","pill "+x.status,x.status));tr.append(p,el("td",null,x.attempts+" attempt"+(x.attempts==1?"":"s")),el("td",null,x.seconds+"s"));rc.append(tr)})}).catch(()=>{})}
+try{if(!sessionStorage.v){sessionStorage.v=1;fetch("/api/visit",{method:"POST"}).finally(loadStats)}else loadStats()}catch{loadStats()}
+function tryRepo(u){location.href="/app?repo="+encodeURIComponent(u)}
+fetch("/api/benchmark").then(r=>r.json()).then(d=>{const rows=d.rows||[];const bb=$("#bb");
+ if(!rows.length){$("#bn").textContent="No benchmark has been run on this server yet. Results appear here after running bench.py.";return}
+ rows.forEach(x=>{const tr=el("tr"),u=x.url.replace("https://github.com/","");tr.append(el("td","m",u));const p=el("td");p.append(el("span","pill "+x.status,x.status));tr.append(p,el("td",null,String(x.attempts)),el("td",null,x.seconds+"s"));
+  const a=el("td"),b=el("button",null,"Try");b.type="button";b.onclick=()=>tryRepo(x.url);a.append(b);tr.append(a);bb.append(tr)});
+ const ok=rows.filter(x=>x.status==="success").length;$("#bn").textContent=`${ok} of ${rows.length} repos verified working.`}).catch(()=>{});
+</script></body></html>

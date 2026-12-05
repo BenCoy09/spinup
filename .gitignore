@@ -1,0 +1,7 @@
+.venv/
+__pycache__/
+stats.json
+data/
+*.tmp
+.env
+results.json

@@ -1,0 +1,65 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Spinup app</title><link rel="icon" href="/logo.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/style.css"></head><body>
+<nav><div class="w"><a class="brand" href="/"><svg id="lg" class="logo" viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="11" fill="#2347F5"/><rect class="box" x="10" y="10" width="20" height="20" rx="5" fill="none" stroke="#fff" stroke-width="2.6" pathLength="100"/><path class="play" d="M17 15.5 26 20l-9 4.5z" fill="#fff"/></svg>Spinup</a>
+<div><a class="l" href="/">Home</a><a class="l" href="/app">App</a><a class="l" href="/insights">Insights</a></div></div></nav>
+<main class="w" style="padding:40px 20px 72px">
+<h1 style="font-size:clamp(2rem,5vw,3.2rem);margin:0 0 8px">Run a repo</h1><p class="sub">Public Python repos only. Every step streams live, and every result gets its own shareable page.</p>
+<form id="f"><input id="url" type="url" required placeholder="https://github.com/owner/repo" aria-label="GitHub repository URL"><button id="go">Run repo</button></form>
+<p class="hint">No repo handy? <a id="ex" style="color:var(--blue);cursor:pointer;font-family:var(--mono)">https://github.com/pallets/itsdangerous</a></p>
+<div class="err" id="err" role="alert"></div>
+<div class="grid"><div><ol id="steps"><li data-s="clone"><i></i>Clone</li><li data-s="plan"><i></i>Plan Dockerfile</li><li data-s="build"><i></i>Build image</li><li data-s="verify"><i></i>Verify it works</li></ol><div class="meta" id="meta"></div><div id="atts"></div></div>
+<div id="term" aria-live="polite"><span class="e">Logs appear here once a run starts.</span></div></div>
+<div id="res"><h3 id="rt"></h3><p id="rp"></p><div id="rb"></div></div></main>
+<script>
+const $=s=>document.querySelector(s),order=["clone","plan","build","verify"];let es,cur="",rid,plans=[];
+const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
+function reset(){$("#err").textContent="";$("#res").style.display="none";$("#term").textContent="";$("#meta").textContent="";$("#atts").textContent="";plans=[];document.querySelectorAll("#steps li").forEach(l=>l.className="")}
+function stage(e){order.forEach((s,i)=>{const l=document.querySelector(`#steps [data-s=${s}]`),k=order.indexOf(e.name);l.className=i<k?"done":i==k?"active":""});$("#meta").textContent=e.name==="clone"?"":`Attempt ${e.attempt} of ${e.max}`}
+function attempt(e){const d=el("details","att");d.append(el("summary",null,`Attempt ${e.n} failed at ${e.stage}. Agent is rewriting the plan.`),el("pre",null,e.error));$("#atts").append(d)}
+function plan(e){plans.push(e.dockerfile);if(plans.length<2)return;const a=plans.at(-2).split("\n"),b=plans.at(-1).split("\n"),d=el("div","att chg"),p=el("pre");d.append(el("b",null,"What the agent changed"));
+ const ch=[...a.filter(l=>!b.includes(l)).map(l=>["del","- "+l]),...b.filter(l=>!a.includes(l)).map(l=>["add","+ "+l])];
+ (ch.length?ch:[["","Same Dockerfile as before."]]).forEach(([c,t])=>p.append(el("div",c,t)));d.append(p);$("#atts").append(d)}
+function block(title,text,file){const d=el("div","blk"),h=el("b",null,title),s=el("span"),c=el("button",null,"Copy");c.type="button";
+ c.onclick=()=>navigator.clipboard.writeText(text).then(()=>{c.textContent="Copied";setTimeout(()=>c.textContent="Copy",1500)});s.append(c);
+ if(file){const g=el("button",null,"Download");g.type="button";g.onclick=()=>{const a=el("a");a.href=URL.createObjectURL(new Blob([text]));a.download=file;a.click()};s.append(g)}
+ h.append(s);d.append(h,el("pre","c",text));return d}
+function feedback(){const d=el("div","blk"),q=el("b",null,"Did this help?"),s=el("span");
+ [["Yes",true],["No",false]].forEach(([t,v])=>{const b=el("button",null,t);b.type="button";b.onclick=()=>{fetch("/api/feedback",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({id:rid,helpful:v})}).finally(()=>{d.textContent="Thanks, noted."})};s.append(b)});
+ q.append(s);d.append(q);$("#rb").append(d)}
+function cell(v,st,note){let c=document.getElementById("mx"+v.replace(".",""));if(!c){c=el("div");c.id="mx"+v.replace(".","");c.append(el("b"),el("span"));$("#mxg").append(c)}
+ c.className="cell "+st;c.firstChild.textContent="Python "+v;c.lastChild.textContent=st==="pass"?"works":st==="fail"?"fails":"testing...";c.title=note||""}
+function startMx(id,btn){btn.disabled=true;btn.textContent="Testing 5 versions, a few minutes...";
+ fetch("/api/matrix",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({id})}).then(r=>r.json().then(d=>({ok:r.ok,d}))).then(({ok,d})=>{
+  if(!ok){btn.textContent=d.detail||"Could not start the check.";return}
+  if(d.matrix){Object.entries(d.matrix).forEach(([v,s])=>cell(v,s));btn.remove();return}
+  const x=new EventSource(`/api/runs/${d.id}/events`);
+  x.onmessage=m=>{const e=JSON.parse(m.data);if(e.type==="cell")cell(e.v,e.status,e.note);else if(e.type==="matrix"){x.close();btn.remove()}else if(e.type==="matrix_error"){x.close();btn.textContent=e.error}};
+  x.onerror=()=>{x.close()}}).catch(()=>{btn.textContent="Could not reach the server."})}
+function result(e){const ok=e.status==="success",r=$("#res"),id=e.id||rid,base=location.origin;cur=e.url||cur;r.className=ok?"ok":"no";r.style.display="block";$("#lg").classList.remove("run");
+ document.querySelectorAll("#steps li").forEach(l=>l.className=ok?"done":l.className.replace("active",""));
+ if(ok)$("#atts").append(el("div","att ok",`Attempt ${e.attempts} passed.`));
+ $("#rt").textContent=ok?"Verified working":"Couldn’t get it running";
+ const meta=[e.sha&&`commit ${e.sha}`,e.date].filter(Boolean).join(" · ");
+ $("#rp").textContent=(ok?`Passed on attempt ${e.attempts} of 4. ${e.notes||""}`:`${e.report} (${e.attempts} attempt${e.attempts==1?"":"s"})`)+(meta?` ${meta}.`:"");
+ const b=$("#rb");b.textContent="";if(!ok&&e.category)b.append(el("p",null,`Failure type: ${e.category.replace(/_/g," ")}.`));
+ if(e.dockerfile)b.append(block("Dockerfile",e.dockerfile,"Dockerfile"));if(e.verify)b.append(block("Verify command",e.verify));
+ if(ok){b.append(block("Run it yourself",`git clone ${cur} app && cd app\n# save the Dockerfile above into this folder, then:\ndocker build -t spinup-app .\ndocker run --rm spinup-app sh -c '${e.verify}'`));
+  const mb=el("div","blk"),mg=el("div","mxg");mg.id="mxg";mb.append(el("b",null,"Python version support"),el("p",null,"Which Python versions does this repo really work on? Spinup rebuilds and re-verifies it on each."),mg);b.append(mb);
+  if(e.matrix)Object.entries(e.matrix).forEach(([v,s])=>cell(v,s));else{const mbtn=el("button",null,"Check Python 3.10 to 3.14");mbtn.type="button";mbtn.onclick=()=>startMx(id,mbtn);mb.append(mbtn)}
+  const k=el("div","blk");k.append(el("b",null,"Spinup Kit"),el("p",null,"What a maintainer needs to merge this fix: the Dockerfile, a GitHub Actions workflow that re-verifies on every push, a dev container, and setup notes."));const kl=el("a","cta","Download the kit");kl.href=`/api/kit/${id}.zip`;k.append(kl);b.append(k);
+  b.append(block("Share this result",`${base}/r/${id}`));b.append(block("README badge",`[![Spinup verified](${base}/badge/${id}.svg)](${base}/r/${id})`))}
+ $("#go").disabled=false;feedback();es&&es.close();r.scrollIntoView({behavior:"smooth",block:"start"})}
+$("#f").addEventListener("submit",async ev=>{ev.preventDefault();reset();cur=$("#url").value.trim();$("#go").disabled=true;$("#lg").classList.add("run");
+ let r,d={};try{r=await fetch("/api/runs",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({repo_url:cur})});d=await r.json()}catch{}
+ if(!r||!r.ok){$("#err").textContent=d.detail||"Could not reach the server. Check your connection and try again.";$("#go").disabled=false;$("#lg").classList.remove("run");return}
+ rid=d.id;es=new EventSource(`/api/runs/${d.id}/events`);
+ es.onmessage=m=>{const e=JSON.parse(m.data);if(e.type==="log"){const t=$("#term");t.append(e.text+"\n");t.scrollTop=t.scrollHeight}else if(e.type==="stage")stage(e);else if(e.type==="plan")plan(e);else if(e.type==="attempt")attempt(e);else if(e.type==="queued")$("#meta").textContent="Waiting for another run to finish";else if(e.type==="result")result(e)};
+ es.onerror=()=>{if(!$("#go").disabled)return;es.close();$("#lg").classList.remove("run");$("#err").textContent="Lost connection to the run. Start it again.";$("#go").disabled=false}});
+$("#ex").onclick=()=>{$("#url").value=$("#ex").textContent;$("#url").focus()};
+const q=new URLSearchParams(location.search).get("repo");if(q)$("#url").value=q;
+const m=location.pathname.match(/^\/r\/([0-9a-f]{10})$/);
+if(m){rid=m[1];["#f",".hint",".grid > div:first-child > ol","#term","#meta"].forEach(s=>{const n=$(s);if(n)n.style.display="none"});
+ fetch(`/api/result/${rid}`).then(r=>r.ok?r.json():Promise.reject()).then(d=>{(d.atts||[]).forEach(attempt);result(d)}).catch(()=>{$("#err").textContent="This result could not be found."})}
+</script></body></html>
