@@ -2,18 +2,26 @@
 
 **An AI agent that gets any public Python repo running, and proves it.**
 
-Paste a GitHub URL. Spinup reads the repo, writes a Dockerfile, builds it, runs the project's tests in a locked-down sandbox, and reads its own errors to repair the plan. It reports "working" only when the tests actually pass. Then it hands you a permanent proof page, a README badge, and a kit a maintainer can merge.
+Paste a GitHub URL. Spinup reads the repo, writes a Dockerfile, builds it, and runs the project's own tests in a locked-down sandbox. When something fails, it reads the error and rewrites its plan. It says "working" only when the tests actually pass, then gives you a permanent proof page, a README badge, and a kit a maintainer can merge.
 
 Built for the Zyrelyx Global AI Hackathon.
 
-- **Live demo:** [add live URL]
-- **Demo video:** [add video URL]
+| | |
+|---|---|
+| **Live demo** | http://3.88.2.247 |
+| **Demo video** | [add video URL] |
+| **Source** | this repository |
 
-[add screenshot of the app page: docs/app.png]
+![Landing page with live counters](docs/landing.jpeg)
+![A verified run](docs/app.jpeg)
+![Insights from real runs](docs/insights.jpeg)
+
+## Contents
+[The problem](#the-problem) · [What it does](#what-it-does) · [Results](#results-from-the-live-server) · [How it works](#how-it-works) · [Try it](#try-it-in-60-seconds) · [Quick start](#quick-start-ubuntu) · [Deploy](#deploy-on-aws) · [Benchmark](#benchmark) · [API](#api) · [Limits](#security-notes-and-limits) · [Credits](#credits-and-disclosure)
 
 ## The problem
 
-Most GitHub projects do not run on the first try: missing system packages, the wrong Python version, setup steps that rotted. Getting a repo working is slow, and "it installed" is not the same as "it works". Spinup treats a passing test run in a clean sandbox as the only proof.
+Most GitHub projects do not run on the first try: missing system packages, the wrong Python version, setup steps that have rotted. Getting a repo working is slow, and "it installed" is not the same as "it works". Spinup treats a passing test run in a clean sandbox as the only proof.
 
 ## What it does
 
@@ -23,10 +31,24 @@ Most GitHub projects do not run on the first try: missing system packages, the w
 | **Visible repair** | Every failed attempt is shown with its error, plus a diff of what the agent changed in the Dockerfile. |
 | **Proof pages** | Each run gets a permanent page at `/r/<id>` with the log, attempts, Dockerfile, commit and date. |
 | **README badge** | `/badge/<id>.svg` shows "verified", the date and the commit. |
-| **Spinup Kit** | A zip with the verified Dockerfile, a GitHub Actions workflow that re-verifies on every push, a dev container, and setup notes. Built from facts of the run, not model-written. |
+| **Spinup Kit** | A zip with the verified Dockerfile, a GitHub Actions workflow that re-verifies on every push, a dev container, and setup notes. Built from the facts of the run, not model-written. |
 | **Python version matrix** | Rebuilds and re-verifies on Python 3.10 to 3.14 and shows which versions really work. |
 | **Insights** | `/insights` aggregates real runs: tries until success and why runs failed. |
 | **Live counters** | Runs, verified, fixed-after-a-failed-first-try, visitors, and "did this help" votes. Benchmark runs are labeled as such. |
+
+## Results from the live server
+
+A snapshot taken on Dec 6, 2026. The live numbers are always at `/insights`.
+
+| Metric | Value |
+|---|---|
+| Runs | 11, across 10 different repos |
+| Verified working | **9 of 11 (82%)** |
+| Passed on the first attempt | 5 |
+| Fixed after a failed first try | **4** (3 on attempt 2, 1 on attempt 3) |
+| Failed | 2: one missing system package, one that failed before planning (clone, size, or planner error) |
+
+10 of the 11 runs came from `bench.py`; the other was run by hand. This is a small sample of mostly well-maintained pure-Python libraries, so read it as a demonstration, not a general success rate.
 
 ## How it works
 
@@ -52,12 +74,25 @@ flowchart LR
 
 ### Design decisions
 
-- **Verification is the ground truth.** A run only counts when the verify command exits 0 inside the sandbox.
+- **Verification is the ground truth.** A run only counts when the verify command exits 0 inside the sandbox. Model output is never trusted without running it.
 - **Bounded retries.** At most 4 attempts; the repair prompt forbids returning the same Dockerfile.
 - **Deterministic safety net.** If the verify command uses pytest and the Dockerfile does not install it, the server adds it.
 - **No made-up files.** The kit, badge and proof pages come from recorded results, not model output.
 - **Honest numbers.** Counters only count finished runs, and runs started by `bench.py` are labeled as benchmark runs.
-- **Provider failover.** Gemini, Groq and Anthropic keys are tried in that order; every provider's error is reported if all fail.
+- **Provider failover.** Gemini, Groq and Anthropic keys are tried in that order, and every provider's error is reported if all fail.
+
+### How this maps to the judging criteria
+
+- **Engineering depth:** a bounded repair loop, a sandboxed verifier, streaming progress over server-sent events, persisted results, provider failover, and a systemd and nginx deployment.
+- **Originality:** not a chat wrapper. The agent's claims are checked by running the project's tests, and the output is something a maintainer can merge.
+- **Real-world use:** contributors get a working environment, and maintainers get a verified fix with CI.
+- **Demo clarity:** a live app, shareable proof pages, and an Insights page built from real runs.
+
+## Try it in 60 seconds
+
+1. Open the live demo and click **Open the app**.
+2. Paste `https://github.com/pallets/itsdangerous` and click **Run repo**.
+3. When it passes, open the proof page, download the kit, and try **Check Python 3.10 to 3.14**.
 
 ## Quick start (Ubuntu)
 
@@ -88,10 +123,11 @@ Open http://127.0.0.1:8000.
 
 ## Deploy on AWS
 
-1. Launch Ubuntu 24.04 on EC2 (t3.medium or larger, 30 GB). Open ports 22 (your IP only) and 80.
+1. Launch Ubuntu on EC2 (t3.medium or larger, 30 GB). Open ports 22 (your IP only), 80 and 443.
 2. Set instance metadata to IMDSv2 only with hop limit 1, and attach no IAM role.
-3. `git clone` the repo on the server, then `bash deploy/setup.sh`. It installs Docker, nginx and a systemd service.
+3. Copy the repo to the server, then run `bash deploy/setup.sh`. It installs Docker, nginx and a systemd service.
 4. Put your keys in `/etc/spinup.env`, then `sudo systemctl restart spinup`.
+5. Optional HTTPS: point a DuckDNS name at the server, set `server_name` in `/etc/nginx/sites-available/spinup`, and run `sudo certbot --nginx -d your-name.duckdns.org`.
 
 ## Benchmark
 
@@ -101,9 +137,7 @@ Open http://127.0.0.1:8000.
 python bench.py http://127.0.0.1:8000
 ```
 
-Results from the deployed server:
-
-[paste results.md here]
+The per-repo results are in the Proof table on the landing page and the "Latest runs" list.
 
 ## API
 
@@ -127,6 +161,7 @@ app.py          FastAPI server and the agent loop
 bench.py        Benchmark runner
 static/         Landing page, app, proof page, insights, shared CSS, logo
 deploy/setup.sh One-shot server setup (Docker, nginx, systemd)
+docs/           Screenshots used in this README
 ```
 
 ## Security notes and limits
