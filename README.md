@@ -8,9 +8,9 @@ Built for the Zyrelyx Global AI Hackathon.
 
 | | |
 |---|---|
-| **Live demo** | http://3.88.2.247 |
+| **Live demo** | https://spinup-agent.duckdns.org/ |
 | **Demo video** | [add video URL] |
-| **Source** | this repository |
+| **Source** | Bencoy09 |
 
 ![Landing page with live counters](docs/landing.jpeg)
 ![A verified run](docs/app.jpeg)
